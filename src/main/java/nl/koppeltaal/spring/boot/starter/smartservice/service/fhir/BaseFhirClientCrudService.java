@@ -364,6 +364,7 @@ public abstract class BaseFhirClientCrudService<D extends BaseDto, R extends Dom
 		List<R> rv = new ArrayList<>();
 
 		final IQuery<Bundle> query = getFhirClient().search().forResource(getResourceName()).returnBundle(Bundle.class);
+		query.count(smartServiceConfiguration.getSearchPageSize());
 
 		if(sort != null) {
 			query.sort(sort);
@@ -386,13 +387,22 @@ public abstract class BaseFhirClientCrudService<D extends BaseDto, R extends Dom
 			query.where(endOfLifeExclusion);
 		}
 
-		//FIXME: The server returns paginated results, this client doesn't support pagination,
-		// it just transforms the amount returned (fhir store config)
 		Bundle bundle = execute(query, traceContext);
-
-		for (Bundle.BundleEntryComponent component : bundle.getEntry()) {
-			R resource = (R) component.getResource();
-			rv.add(resource);
+		int pageCount = 1;
+		while (bundle != null) {
+			for (Bundle.BundleEntryComponent component : bundle.getEntry()) {
+				R resource = (R) component.getResource();
+				rv.add(resource);
+			}
+			if (bundle.getLink(Bundle.LINK_NEXT) == null) {
+				break;
+			}
+			if (++pageCount > smartServiceConfiguration.getMaxSearchPages()) {
+				LOG.warn("Search for [{}] exceeded [{}] result pages; returning the [{}] resources collected so far",
+						getResourceName(), smartServiceConfiguration.getMaxSearchPages(), rv.size());
+				break;
+			}
+			bundle = execute(getFhirClient().loadPage().next(bundle), traceContext);
 		}
 		return rv;
 	}
