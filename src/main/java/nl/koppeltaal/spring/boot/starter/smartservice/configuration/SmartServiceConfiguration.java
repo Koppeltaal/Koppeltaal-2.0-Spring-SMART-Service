@@ -30,6 +30,10 @@ public class SmartServiceConfiguration {
 	boolean bearerTokenEnabled = true;
 	int socketTimeout = 20000;
 	int connectTimeout = 20000;
+	/** Page size requested via _count on searches; HAPI servers cap this at their max_page_size (default 200). */
+	int searchPageSize = 200;
+	/** Maximum number of result pages a single search will follow before giving up with a warning. */
+	int maxSearchPages = 10;
 
 	@Bean
 	public FhirContext fhirContext() {
@@ -46,6 +50,22 @@ public class SmartServiceConfiguration {
 		Assert.notNull(deviceRef, "The config property [fhir.smart.service.deviceRef] is required to create AuditEvents");
 		Assert.notNull(metaSourceUuid, "The config property [fhir.smart.service.metaSourceUuid] is required to set a source on entities");
 		Assert.isTrue(deviceRef.startsWith("Device/"), "The config property [fhir.smart.service.deviceRef] must start with \"Device/\"");
+	}
+
+	public int getSearchPageSize() {
+		return searchPageSize;
+	}
+
+	public void setSearchPageSize(int searchPageSize) {
+		this.searchPageSize = searchPageSize;
+	}
+
+	public int getMaxSearchPages() {
+		return maxSearchPages;
+	}
+
+	public void setMaxSearchPages(int maxSearchPages) {
+		this.maxSearchPages = maxSearchPages;
 	}
 
 	public String getFhirServerUrl() {

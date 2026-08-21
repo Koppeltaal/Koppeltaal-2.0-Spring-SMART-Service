@@ -46,8 +46,6 @@ import static nl.koppeltaal.spring.boot.starter.smartservice.constants.FhirConst
 public abstract class BaseFhirClientCrudService<D extends BaseDto, R extends DomainResource> extends BaseFhirClientService {
 
 	private static final Logger LOG = LoggerFactory.getLogger(AutomatedAuditEvents.class);
-	/** Safety cap so a misbehaving server handing out endless next-links cannot loop us forever. */
-	private static final int MAX_SEARCH_PAGES = 1000;
 
 	final DtoConverter<D, R> dtoConverter;
 
@@ -366,6 +364,7 @@ public abstract class BaseFhirClientCrudService<D extends BaseDto, R extends Dom
 		List<R> rv = new ArrayList<>();
 
 		final IQuery<Bundle> query = getFhirClient().search().forResource(getResourceName()).returnBundle(Bundle.class);
+		query.count(smartServiceConfiguration.getSearchPageSize());
 
 		if(sort != null) {
 			query.sort(sort);
@@ -398,9 +397,9 @@ public abstract class BaseFhirClientCrudService<D extends BaseDto, R extends Dom
 			if (bundle.getLink(Bundle.LINK_NEXT) == null) {
 				break;
 			}
-			if (++pageCount > MAX_SEARCH_PAGES) {
+			if (++pageCount > smartServiceConfiguration.getMaxSearchPages()) {
 				LOG.warn("Search for [{}] exceeded [{}] result pages; returning the [{}] resources collected so far",
-						getResourceName(), MAX_SEARCH_PAGES, rv.size());
+						getResourceName(), smartServiceConfiguration.getMaxSearchPages(), rv.size());
 				break;
 			}
 			bundle = execute(getFhirClient().loadPage().next(bundle), traceContext);

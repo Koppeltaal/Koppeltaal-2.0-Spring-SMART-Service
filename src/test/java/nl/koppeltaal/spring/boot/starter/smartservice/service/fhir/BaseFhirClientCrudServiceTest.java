@@ -45,6 +45,8 @@ class BaseFhirClientCrudServiceTest {
 
 	@BeforeEach
 	void setUp() {
+		when(smartServiceConfiguration.getSearchPageSize()).thenReturn(200);
+		when(smartServiceConfiguration.getMaxSearchPages()).thenReturn(10);
 		client = mock(IGenericClient.class, RETURNS_DEEP_STUBS);
 		BaseFhirClientService.iGenericClient = client;
 		service = new DeviceFhirClientService(smartServiceConfiguration, smartClientCredentialService,
@@ -96,6 +98,32 @@ class BaseFhirClientCrudServiceTest {
 		List<Device> devices = service.getResources();
 
 		assertThat(devices).hasSize(5);
+	}
+
+	@Test
+	void getResourcesStopsAtConfiguredMaxPages() {
+		when(smartServiceConfiguration.getMaxSearchPages()).thenReturn(2);
+		Bundle page1 = bundleWithDevices(2, true);
+		Bundle page2 = bundleWithDevices(2, true);
+		Bundle page3 = bundleWithDevices(1, false);
+
+		IQuery query = client.search().forResource("Device").returnBundle(Bundle.class);
+		returnsSelfOnHeaders(query);
+		when(query.execute()).thenReturn(page1);
+
+		IGetPageTyped nextFromPage1 = mock(IGetPageTyped.class);
+		returnsSelfOnHeaders(nextFromPage1);
+		when(nextFromPage1.execute()).thenReturn(page2);
+		when(client.loadPage().next(page1)).thenReturn(nextFromPage1);
+
+		IGetPageTyped nextFromPage2 = mock(IGetPageTyped.class);
+		returnsSelfOnHeaders(nextFromPage2);
+		when(nextFromPage2.execute()).thenReturn(page3);
+		when(client.loadPage().next(page2)).thenReturn(nextFromPage2);
+
+		List<Device> devices = service.getResources();
+
+		assertThat(devices).hasSize(4);
 	}
 
 	@Test
