@@ -46,6 +46,8 @@ import static nl.koppeltaal.spring.boot.starter.smartservice.constants.FhirConst
 public abstract class BaseFhirClientCrudService<D extends BaseDto, R extends DomainResource> extends BaseFhirClientService {
 
 	private static final Logger LOG = LoggerFactory.getLogger(AutomatedAuditEvents.class);
+	/** Safety cap so a misbehaving server handing out endless next-links cannot loop us forever. */
+	private static final int MAX_SEARCH_PAGES = 1000;
 
 	final DtoConverter<D, R> dtoConverter;
 
@@ -386,13 +388,22 @@ public abstract class BaseFhirClientCrudService<D extends BaseDto, R extends Dom
 			query.where(endOfLifeExclusion);
 		}
 
-		//FIXME: The server returns paginated results, this client doesn't support pagination,
-		// it just transforms the amount returned (fhir store config)
 		Bundle bundle = execute(query, traceContext);
-
-		for (Bundle.BundleEntryComponent component : bundle.getEntry()) {
-			R resource = (R) component.getResource();
-			rv.add(resource);
+		int pageCount = 1;
+		while (bundle != null) {
+			for (Bundle.BundleEntryComponent component : bundle.getEntry()) {
+				R resource = (R) component.getResource();
+				rv.add(resource);
+			}
+			if (bundle.getLink(Bundle.LINK_NEXT) == null) {
+				break;
+			}
+			if (++pageCount > MAX_SEARCH_PAGES) {
+				LOG.warn("Search for [{}] exceeded [{}] result pages; returning the [{}] resources collected so far",
+						getResourceName(), MAX_SEARCH_PAGES, rv.size());
+				break;
+			}
+			bundle = execute(getFhirClient().loadPage().next(bundle), traceContext);
 		}
 		return rv;
 	}
