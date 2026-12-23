@@ -47,14 +47,4 @@ public class Oauth2TokenResponse implements Serializable {
 	public void setTokenType(String tokenType) {
 		this.tokenType = tokenType;
 	}
-
-	@Override
-	public String toString() {
-		return "Oauth2TokenResponse{" +
-				"accessToken='" + accessToken + '\'' +
-				", scope='" + scope + '\'' +
-				", tokenType='" + tokenType + '\'' +
-				", expiresIn='" + expiresIn + '\'' +
-				'}';
-	}
 }
