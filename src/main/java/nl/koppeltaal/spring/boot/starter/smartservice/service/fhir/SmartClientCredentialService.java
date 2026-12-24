@@ -10,12 +10,10 @@ package nl.koppeltaal.spring.boot.starter.smartservice.service.fhir;
 
 import com.auth0.jwk.JwkException;
 import com.auth0.jwt.exceptions.JWTVerificationException;
-import com.fasterxml.jackson.core.JsonParseException;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.Charset;
 import java.security.KeyPair;
 import java.security.NoSuchAlgorithmException;
 import java.security.spec.InvalidKeySpecException;
@@ -27,9 +25,6 @@ import nl.koppeltaal.spring.boot.starter.smartservice.response.Oauth2TokenRespon
 import nl.koppeltaal.spring.boot.starter.smartservice.service.jwt.JwtValidationService;
 import nl.koppeltaal.springbootstarterjwks.config.JwksConfiguration;
 import nl.koppeltaal.springbootstarterjwks.util.KeyUtils;
-import org.apache.commons.io.IOUtils;
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
 import org.apache.http.NameValuePair;
 import org.apache.http.client.entity.UrlEncodedFormEntity;
 import org.apache.http.client.methods.CloseableHttpResponse;
@@ -108,9 +103,7 @@ public class SmartClientCredentialService {
 		} else {
 			checkCredentials();
 		}
-		final String accessToken = tokenResponse.getAccessToken();
-		LOG.info("Using Access Token: \n\n{}", accessToken);
-		return accessToken;
+		return tokenResponse.getAccessToken();
 	}
 
 	public String getSmartServiceClientAssertion(String oauthTokenEndpoint) {
@@ -162,27 +155,28 @@ public class SmartClientCredentialService {
 		final HttpPost httpPost = new HttpPost(tokenUrl);
 		httpPost.setHeader("Accept", "application/json");
 		httpPost.setEntity(new UrlEncodedFormEntity(params));
-		CloseableHttpResponse response = httpClient.execute(httpPost);
-		int statusCode = response.getStatusLine().getStatusCode();
-		if (statusCode == 401) {
-			throw new IOException("Access denied");
-		} else if (statusCode >= 200 && statusCode < 300) {
+		try (CloseableHttpResponse response = httpClient.execute(httpPost)) {
+			int statusCode = response.getStatusLine().getStatusCode();
+			if (statusCode == 401) {
+				throw new IOException("Access denied");
+			}
+			if (statusCode < 200 || statusCode >= 300) {
+				throw new IOException("Token endpoint returned HTTP " + statusCode);
+			}
+			if (response.getEntity() == null) {
+				throw new IOException("Empty token response");
+			}
+
 			try (InputStream in = response.getEntity().getContent()) {
-				String content = IOUtils.toString(new InputStreamReader(in, Charset.defaultCharset()));
-				ObjectMapper objectMapper = new ObjectMapper();
-				try {
-					tokenResponse = objectMapper.readValue(content, Oauth2TokenResponse.class);
-				} catch (JsonParseException e) {
-					LOG.error(String.format("Failed to parse content: %s", content));
-					throw e;
+				Oauth2TokenResponse parsed = new ObjectMapper().readValue(in, Oauth2TokenResponse.class);
+				if (parsed == null || parsed.getAccessToken() == null || parsed.getAccessToken().isBlank()) {
+					throw new IOException("Missing access token");
 				}
+				tokenResponse = parsed;
+			} catch (JsonProcessingException e) {
+				// Jackson exceptions can include sensitive fragments of the response.
+				throw new IOException("Invalid token response");
 			}
-		} else {
-			try (InputStream in = response.getEntity().getContent()) {
-				String content = IOUtils.toString(new InputStreamReader(in, Charset.defaultCharset()));
-				LOG.error(String.format("Unexpected response: %s from URL: %s", content, tokenUrl));
-			}
-			throw new IOException("System error");
 		}
 	}
 }
